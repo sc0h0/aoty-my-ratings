@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Needle • My ratings for AOTY",
   "description": "See your public album ratings on Album of the Year lists and grids.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "permissions": ["storage"],
   "action": {"default_popup":"popup.html","default_title":"Needle • My ratings"},
   "content_scripts": [{

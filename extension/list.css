@@ -1,4 +1,4 @@
-.needle-score {
+.needle-rating {
   display:inline-block !important;
   vertical-align:middle;
   margin:-2px 0 0 8px;
@@ -13,7 +13,24 @@
   white-space:nowrap;
   letter-spacing:normal;
 }
-.needle-score.unknown {
+.needle-rating.unknown {
   background:#eeeef1 !important;
   color:#686570 !important;
+}
+
+/* Keep legacy observers on their own elements. Removing them causes a loop. */
+:is(.listSummaryRow, .albumBlock, .albumListRow, .listItem):has(.needle-rating) .needle-score,
+:has(> .needle-rating[data-needle="personal"]) > .needle-rating[data-needle="local"],
+body:has(.needle-rating) :is(.needle-empty, #needle-status),
+body:has(.needle-score:not(.unknown)) .needle-empty {
+  display:none !important;
+}
+.needle-empty {
+  margin:10px 0;
+  font:14px/1.5 system-ui, sans-serif;
+}
+.needle-empty a {
+  text-decoration:underline;
+  color:inherit;
+  font-weight:600;
 }
