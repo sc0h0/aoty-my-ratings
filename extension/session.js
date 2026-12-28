@@ -82,15 +82,19 @@ async function collect(current) {
         throw new Error('Ratings changed during loading. Refresh ratings to check again.')
       }
       Object.assign(current.scores, result.scores)
+      current.skipped = (current.skipped || 0) + result.skipped
       current.last = Math.max(current.last, result.last)
       current.page++
-      if (current.page >= current.last) current.phase = 'ready'
+      if (current.page >= current.last) {
+        current.phase = current.skipped ? 'error' : 'ready'
+        if (current.skipped) current.error = 'Unreadable album cards: ' + current.skipped + '. Other scores are shown.'
+      }
       await publish()
     }
   } catch (error) {
     if (library !== current) return
     current.phase = 'error'
-    current.error = error.message
+    current.error = 'Ratings page ' + (current.page + 1) + ' · ' + error.message
     await publish()
   } finally {
     if (running === current) running = null

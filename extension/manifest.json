@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Needle • My ratings for AOTY",
   "description": "Show your AOTY ratings beside album titles for the current browsing session.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "minimum_chrome_version": "116",
   "incognito": "split",
   "permissions": ["storage"],

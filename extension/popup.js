@@ -1,3 +1,4 @@
+document.querySelector('#version').textContent = chrome.runtime.getManifest().version
 const statusLine = document.querySelector('[role=status]')
 const details = document.querySelector('#details')
 const button = document.querySelector('button')

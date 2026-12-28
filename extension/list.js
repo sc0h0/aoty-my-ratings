@@ -32,10 +32,14 @@
     request = controller
     const timeout = setTimeout(() => controller.abort(), 20000)
     try {
-      const response = await fetch(root + (page === 1 ? '' : page + '/'), {
-        cache:'no-store', credentials:'omit', redirect:'error',
-        referrerPolicy:'no-referrer', signal:controller.signal
+      const response = await fetch(location.origin + root + (page === 1 ? '' : page + '/'), {
+        cache:'no-store', mode:'same-origin', credentials:'same-origin', redirect:'error',
+        referrerPolicy:'same-origin', signal:controller.signal
       })
+      if (response.status === 429) return {error:'AOTY rate limit (HTTP 429). Wait before refreshing.'}
+      if (response.status === 403 || response.status === 401) {
+        return {error:'AOTY denied access (HTTP ' + response.status + '). Check your AOTY session.'}
+      }
       if (!response.ok) return {error:'AOTY returned HTTP ' + response.status + '. Loading stopped.'}
       const html = await response.text()
       if (user !== name || request !== controller || currentAccount() !== name) return
@@ -45,7 +49,9 @@
         return {error:error.message}
       }
     } catch {
-      if (request === controller) return {error:'Could not read the public ratings page. Check AOTY access.'}
+      if (request === controller) return {error:controller.signal.aborted
+        ? 'AOTY took more than 20 seconds to respond.'
+        : 'The ratings request failed or was redirected. Check your connection and AOTY session.'}
     } finally {
       clearTimeout(timeout)
       if (request === controller) request = null
@@ -90,7 +96,7 @@
       const failed = state.phase === 'error'
       const label = known ? String(value) : pending ? '…' : failed ? '?' : '—'
       const description = known ? value + ' out of 100' : pending ? 'Checking your ratings…'
-        : failed ? state.error : 'No public rating found'
+        : failed ? state.error : 'No rating found'
       let badge = anchor.querySelector(selector)
       if (!badge) {
         badge = document.createElement('span')

@@ -14,3 +14,4 @@ button{text-decoration:none;background:var(--ink);color:var(--paper);border:0;bo
 button:hover{background:var(--berry)}
 button:disabled{opacity:.55;cursor:wait}
 a{color:var(--berry)}
+#version{font-size:13px;color:var(--muted);letter-spacing:normal}

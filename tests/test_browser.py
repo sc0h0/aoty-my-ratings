@@ -61,7 +61,7 @@ def ratings(page):
 
 
 class NeedleBrowser(TestCase):
-    def start(self, source=False, anonymous=False, hold_second=False, bad_page=None, first_url=LIST):
+    def start(self, source=False, anonymous=False, hold_second=False, bad_page=None, first_url=LIST, require_session=False, first_page=None):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
@@ -80,6 +80,9 @@ class NeedleBrowser(TestCase):
             args=[f'--disable-extensions-except={folder}', f'--load-extension={folder}'],
         )
         self.addCleanup(self.ctx.close)
+        if require_session:
+            self.ctx.add_cookies([dict(name='test_session', value='active', url=BASE,
+                                       httpOnly=True, secure=True, sameSite='Strict')])
         self.fetched = []
         self.held = []
         self.unexpected = []
@@ -96,7 +99,12 @@ class NeedleBrowser(TestCase):
                 if hold_second and url.path == PAGES[1]:
                     self.held.append(route)
                     return
+                if require_session and 'test_session=active' not in req.all_headers().get('cookie', ''):
+                    route.fulfill(status=403, body='Session required')
+                    return
                 body = ratings(PAGES.index(url.path) + 1)
+                if url.path == RATINGS and first_page is not None:
+                    body = first_page
                 if url.path == PAGES[1] and bad_page is not None:
                     body = bad_page
                 route.fulfill(content_type='text/html', body=body)
@@ -243,3 +251,44 @@ class NeedleBrowser(TestCase):
         self.held[-1].fulfill(content_type='text/html', body=ratings(2))
         expect(second.locator(VISIBLE)).to_have_text(['71', '0', '—'])
         self.assertEqual(self.fetched, [PAGES[0], PAGES[1], PAGES[1]])
+
+    def test_signed_in_requests_use_existing_browser_session(self):
+        self.start(source=True, require_session=True)
+        expect(self.labels).to_have_text(['71', '0', '—'])
+        self.assertEqual(self.fetched, PAGES)
+        worker = self.ctx.service_workers[0]
+        self.assertNotIn('test_session', str(worker.evaluate('() => chrome.storage.session.get(null)')))
+        self.assertEqual(worker.evaluate('() => chrome.storage.local.get(null)'), {})
+
+    def test_notification_count_and_icon_titles(self):
+        body = ratings(1).replace('<title>', '<title>(2) ') + '<svg><title>Menu</title></svg>'
+        self.start(first_page=body)
+        expect(self.labels).to_have_text(['71', '0', '—'])
+
+    def test_one_unreadable_card_preserves_other_scores(self):
+        extra = '<div class="albumBlock"><a href="/album/3-release.php">Third</a></div>'
+        self.start(first_page=ratings(1).replace('<div id="albumOutput">', '<div id="albumOutput">' + extra))
+        expect(self.labels).to_have_text(['71', '0', '?'])
+        self.assertEqual(self.fetched, PAGES)
+
+    def test_duplicate_pagers_with_arrow_link(self):
+        body = ratings(1).replace('>2</div>', '>Next →</div>')
+        self.start(first_page=body + body[body.index('<div class="pageSelectRow">'):])
+        expect(self.labels).to_have_text(['71', '0', '—'])
+        self.assertEqual(self.fetched, PAGES)
+
+    def test_wrong_account_is_rejected(self):
+        self.start(first_page=ratings(1).replace("listener's", "somebody's"))
+        expect(self.labels).to_have_text(['?', '?', '?'])
+        self.assertIn('Ratings page 1', self.labels.first.get_attribute('title'))
+        self.assertEqual(self.fetched, [RATINGS])
+
+    def test_home_grid_only_with_signed_in_session(self):
+        self.start(source=True, require_session=True)
+        grid = ''.join(f'<div class="albumBlock"><a href="/album/{n}-release.php">'
+                       f'<img><div class="albumTitle">Album {n}</div></a></div>'
+                       for n in (1, 2, 3, 4))
+        self.page.evaluate("html => document.body.innerHTML = html", NAV + grid)
+        expect(self.page.locator('.albumTitle .needle-rating-live:visible')).to_have_text(
+            ['71', '0', '—', '100'])
+        self.assertEqual(self.fetched, PAGES)
