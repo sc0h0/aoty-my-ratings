@@ -8,7 +8,7 @@ Extract the ZIP, disable any older copy, then open chrome://extensions. Enable D
 
 ## How ratings appear
 
-Needle identifies the account from AOTY navigation. When you browse your own album ratings pages, it remembers the scores displayed there by album ID. It can also recognize a personal rating panel on supported album pages. Open lists update when a score is learned in another tab. A blank row means no known score. Removing a rating or changing it elsewhere can leave stale data.
+Needle identifies the account from AOTY navigation. When you browse your own album ratings pages, it remembers the scores displayed there by album ID. It can also recognize a personal rating panel on supported album pages. Open lists update when a score is learned in another tab. Each list title has a score out of 100 or a dash for an unknown score. Personal builds can also match unique artist and title pairs when album links change. Removing a rating or changing it elsewhere can leave stale data.
 
 The generic build starts empty. A personal build may contain an initial snapshot in defaults.js. Keep that ZIP private. Needle cannot recover unseen history from a list total. It never loads additional pages. AOTY markup changes can affect detection.
 
@@ -24,4 +24,4 @@ While signed in, open a list and your own ratings in separate tabs. Verify a mat
 
 Run `cd extension && zip -r ../needle.zip .` from the repository root. No dependencies.
 
-Version 0.4 adds a status line above year-end lists. Personal builds display the named snapshot even when the header is unrecognized or signed out. Use them only on a private browser profile. Learning requires a detected account.
+Version 0.5 keeps the score count in the popup. Personal builds display the named snapshot even when the header is unrecognized or signed out. Use them only on a private browser profile. Learning requires a detected account.

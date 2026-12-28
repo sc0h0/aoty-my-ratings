@@ -1,26 +1,19 @@
 .needle-score {
-  display:block;
-  width:fit-content;
-  margin:7px 0;
-  padding:3px 8px;
-  border-radius:5px;
-  color:#941442;
-  background:#ffe5ed;
-  font:700 13px/18px system-ui,sans-serif;
-  font-variant-numeric:tabular-nums;
-}
-.listSummaryRow .needle-score {display:inline-block;margin:0 0 0 12px;vertical-align:middle}
-.listSummaryRow .summaryPoints:has(+ .needle-score) {display:inline-block}
-#needle-status {
-  clear:both;
-  padding:6px 0;
-  color:#bb2058;
-  font:600 13px/18px system-ui,sans-serif;
-}
-.listSummaryRow .needle-score {
   display:inline-block !important;
-  background:#941442 !important;
-  color:white !important;
-  padding:4px 10px;
-  font-size:14px;
+  vertical-align:middle;
+  margin:-2px 0 0 8px;
+  padding:2px 6px;
+  min-width:18px;
+  border-radius:5px;
+  background:#af164e !important;
+  color:#fff !important;
+  font:700 14px/19px system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+  white-space:nowrap;
+  letter-spacing:normal;
+}
+.needle-score.unknown {
+  background:#eeeef1 !important;
+  color:#686570 !important;
 }

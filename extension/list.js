@@ -48,25 +48,34 @@
     }
   }
 
-  function showStatus() {
-    if (!location.pathname.startsWith('/list/summary/')) return
-    let line = document.getElementById('needle-status')
-    if (!line) {
-      line = document.createElement('div')
-      line.id = 'needle-status'
-      const first = document.querySelector('.listSummaryRow')
-      if (first) first.before(line)
-      else document.body.prepend(line)
+  const normalize = text => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const aliases = new Map()
+  for (const [id, pair] of Object.entries(needleDefault?.albums || {})) {
+    const key = JSON.stringify(pair.map(normalize))
+    aliases.set(key, aliases.has(key) ? null : id)
+  }
+
+  function albumId(card, title) {
+    const titleLink = title.querySelector('a[href]') || title.closest('a[href]')
+    const ids = new Set()
+    for (const link of [titleLink, ...card.querySelectorAll('a[href*="/album/"]')]) {
+      const id = link?.pathname.match(/\/album\/(\d+)(?:[-/.]|$)/i)?.[1]
+      if (id) ids.add(id)
     }
-    const rows = document.querySelectorAll('.listSummaryRow').length
-    const shown = document.querySelectorAll('.listSummaryRow .needle-score').length
-    const info = account ? account + ' · ' + shown + ' of ' + rows + ' scores shown' : 'Account not detected'
-    const text = 'Needle 0.4 · ' + info + (storageError ? ' · Storage unavailable' : '')
-    if (line.textContent !== text) line.textContent = text
+    const dataId = card.dataset.albumId || card.querySelector('[data-album-id]')?.dataset.albumId
+    if (/^\d+$/.test(dataId)) ids.add(dataId)
+    for (const id of ids) if (scores[id] != null) return id
+    if (needleDefault?.user.toLowerCase() === account) {
+      const artist = card.querySelector('.artistTitle')?.textContent || ''
+      const titleText = title.querySelector('a')?.textContent || title.firstChild?.textContent || ''
+      const match = aliases.get(JSON.stringify([artist, titleText].map(normalize)))
+      if (match) return match
+    }
+    return ids.values().next().value
   }
 
   function render() {
-    if (!account) return showStatus()
+    if (!account) return
     const path = location.pathname.toLowerCase()
     const ownGrid = path.startsWith('/user/' + account + '/ratings/')
     const changes = {}
@@ -80,11 +89,10 @@
       }
     }
     for (const card of document.querySelectorAll(cards)) {
-      const link = card.querySelector('a[href*="/album/"]')
-      const id = link?.pathname.match(/^\/album\/(\d+)(?:[-/.]|$)/)?.[1]
-      const anchor = card.querySelector('.summaryPoints') || card.querySelector('.albumTitle')
+      const anchor = card.querySelector('.albumTitle') || card.querySelector('h2')
       if (!anchor || anchor.closest(cards) !== card) continue
-      let badge = card.querySelector('.needle-score')
+      const id = albumId(card, anchor)
+      let badge = anchor.querySelector('.needle-score')
       const live = verified ? readScore(card, ownGrid) : undefined
       const signature = account + ':' + id + ':' + live
       if (id && live !== undefined && observed.get(card) !== signature) {
@@ -92,24 +100,23 @@
         changes[prefix(account) + id] = scores[id] = live
       }
       const value = scores[id]
-      if (value == null || ownGrid) {
+      if (ownGrid) {
         badge?.remove()
         continue
       }
       if (!badge) {
         badge = document.createElement('span')
-        badge.className = 'needle-score'
-        const target = anchor.closest('a') || anchor
-        target.after(badge)
+        anchor.append(badge)
       }
-      const label = (verified ? 'My rating' : account) + ' · ' + value + '/100'
+      const label = value == null ? '—' : String(value)
+      const hint = account + (value == null ? ' · No saved rating' : ' · ' + value + ' out of 100')
+      badge.className = value == null ? 'needle-score unknown' : 'needle-score'
       if (badge.textContent !== label) badge.textContent = label
-      badge.title = account + ' · Last known AOTY rating'
+      badge.title = hint
+      badge.setAttribute('aria-label', hint)
     }
-    showStatus()
     if (Object.keys(changes).length) storage.set(changes).catch(() => {
       storageError = true
-      showStatus()
     })
   }
 
@@ -150,7 +157,7 @@
   })
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg === 'status') reply({account, count: Object.keys(scores).length,
-      shown: document.querySelectorAll('.needle-score').length})
+      storageError, shown: document.querySelectorAll('.needle-score:not(.unknown)').length})
   })
   new MutationObserver(() => {
     if (!timer) timer = setTimeout(() => { timer = null; refresh() }, 150)
