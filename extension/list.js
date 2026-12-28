@@ -3,7 +3,7 @@
   const nav = '#nav, #header, .navBlock, header, nav'
   const storage = chrome.storage.local
   const prefix = user => 'needle:' + user + ':'
-  let account, scores = {}, timer, revision = 0
+  let account, scores = {}, timer, verified, storageError = false
   const observed = new WeakMap()
 
   function currentAccount() {
@@ -14,14 +14,13 @@
         if (name && a.origin === location.origin) names.add(name.toLowerCase())
       }
     }
-    if (names.size === 1) return [...names][0]
-    if (!names.size && needleDefault) {
+    if (needleDefault) {
       const owner = needleDefault.user.toLowerCase()
       for (const el of document.querySelectorAll('.navBlock, #nav *, #header *')) {
         if (el.textContent.trim().toLowerCase() === owner) return owner
       }
     }
-    return ''
+    return names.size === 1 ? [...names][0] : ''
   }
 
   function readScore(card, ownGrid) {
@@ -49,13 +48,30 @@
     }
   }
 
+  function showStatus() {
+    if (!location.pathname.startsWith('/list/summary/')) return
+    let line = document.getElementById('needle-status')
+    if (!line) {
+      line = document.createElement('div')
+      line.id = 'needle-status'
+      const first = document.querySelector('.listSummaryRow')
+      if (first) first.before(line)
+      else document.body.prepend(line)
+    }
+    const rows = document.querySelectorAll('.listSummaryRow').length
+    const shown = document.querySelectorAll('.listSummaryRow .needle-score').length
+    const info = account ? account + ' · ' + shown + ' of ' + rows + ' scores shown' : 'Account not detected'
+    const text = 'Needle 0.4 · ' + info + (storageError ? ' · Storage unavailable' : '')
+    if (line.textContent !== text) line.textContent = text
+  }
+
   function render() {
-    if (!account) return
+    if (!account) return showStatus()
     const path = location.pathname.toLowerCase()
     const ownGrid = path.startsWith('/user/' + account + '/ratings/')
     const changes = {}
     const album = path.match(/^\/album\/(\d+)-[^/]+(?:\.php|\/?)$/)
-    if (album) {
+    if (album && verified) {
       const score = albumScore()
       const key = prefix(account) + album[1]
       if (score !== undefined && observed.get(document) !== key + ':' + score) {
@@ -69,7 +85,7 @@
       const anchor = card.querySelector('.summaryPoints') || card.querySelector('.albumTitle')
       if (!anchor || anchor.closest(cards) !== card) continue
       let badge = card.querySelector('.needle-score')
-      const live = readScore(card, ownGrid)
+      const live = verified ? readScore(card, ownGrid) : undefined
       const signature = account + ':' + id + ':' + live
       if (id && live !== undefined && observed.get(card) !== signature) {
         observed.set(card, signature)
@@ -86,27 +102,41 @@
         const target = anchor.closest('a') || anchor
         target.after(badge)
       }
-      const label = 'My rating · ' + value + '/100'
+      const label = (verified ? 'My rating' : account) + ' · ' + value + '/100'
       if (badge.textContent !== label) badge.textContent = label
       badge.title = account + ' · Last known AOTY rating'
     }
-    if (Object.keys(changes).length) storage.set(changes)
+    showStatus()
+    if (Object.keys(changes).length) storage.set(changes).catch(() => {
+      storageError = true
+      showStatus()
+    })
   }
 
+  // A personal snapshot can render immediately, even before storage responds.
+  // Only learn scores when the active profile has actually been identified.
+  let generation = 0
   async function refresh() {
-    const user = currentAccount()
-    if (account === user) return render()
-    const token = ++revision
-    account = undefined
-    document.querySelectorAll('.needle-score').forEach(el => el.remove())
-    const saved = user ? await storage.get(null) : {}
-    if (token !== revision) return
-    scores = needleDefault?.user.toLowerCase() === user ? {...needleDefault.scores} : {}
-    const key = prefix(user)
-    for (const [name, score] of Object.entries(saved)) {
-      if (name.startsWith(key)) scores[name.slice(key.length)] = score
-    }
+    const detected = currentAccount()
+    const user = detected || needleDefault?.user.toLowerCase() || ''
+    if (account === user && verified === Boolean(detected)) return render()
+    const token = ++generation
     account = user
+    verified = Boolean(detected)
+    document.querySelectorAll('.needle-score').forEach(el => el.remove())
+    scores = needleDefault?.user.toLowerCase() === user ? {...needleDefault.scores} : {}
+    render()
+    if (!user) return
+    try {
+      const saved = await storage.get(null)
+      if (token !== generation) return
+      const key = prefix(user)
+      for (const [name, score] of Object.entries(saved)) {
+        if (name.startsWith(key)) scores[name.slice(key.length)] = score
+      }
+    } catch {
+      storageError = true
+    }
     render()
   }
 

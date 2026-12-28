@@ -11,3 +11,16 @@
 }
 .listSummaryRow .needle-score {display:inline-block;margin:0 0 0 12px;vertical-align:middle}
 .listSummaryRow .summaryPoints:has(+ .needle-score) {display:inline-block}
+#needle-status {
+  clear:both;
+  padding:6px 0;
+  color:#bb2058;
+  font:600 13px/18px system-ui,sans-serif;
+}
+.listSummaryRow .needle-score {
+  display:inline-block !important;
+  background:#941442 !important;
+  color:white !important;
+  padding:4px 10px;
+  font-size:14px;
+}

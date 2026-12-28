@@ -18,8 +18,10 @@ Scores are stored per username in chrome.storage.local. Page scripts may read di
 
 ## Smoke test
 
-While signed in, open a list and your own ratings in separate tabs. Verify a matching score appears on the list without refreshing. Check that zero is preserved, unrelated profiles do not overwrite scores, and signing out and reloading hides badges.
+While signed in, open a list and your own ratings in separate tabs. Verify a matching score appears on the list without refreshing. Check that zero is preserved, unrelated profiles do not overwrite scores, and switching to a different detected account hides the previous scores.
 
 ## Packaging
 
 Run `cd extension && zip -r ../needle.zip .` from the repository root. No dependencies.
+
+Version 0.4 adds a status line above year-end lists. Personal builds display the named snapshot even when the header is unrecognized or signed out. Use them only on a private browser profile. Learning requires a detected account.
