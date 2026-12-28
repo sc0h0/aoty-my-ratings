@@ -9,16 +9,5 @@
   font:700 13px/18px system-ui,sans-serif;
   font-variant-numeric:tabular-nums;
 }
-.needle-score.empty {color:#605d66;background:#efeff2;font-weight:500}
-button.needle-score {
-  position:relative;
-  z-index:1;
-  border:0;
-  cursor:pointer;
-  min-height:24px;
-  text-transform:none;
-  white-space:nowrap;
-}
-button.needle-score:hover,button.needle-score:focus-visible {outline:2px solid #cc2762}
-.listSummaryRow button.needle-score {display:inline-block;margin:0 0 0 12px;vertical-align:middle}
-.listSummaryRow .summaryPoints:has(+ button.needle-score) {display:inline-block}
+.listSummaryRow .needle-score {display:inline-block;margin:0 0 0 12px;vertical-align:middle}
+.listSummaryRow .summaryPoints:has(+ .needle-score) {display:inline-block}

@@ -1,27 +1,25 @@
 # Needle
 
-An independent Chrome extension for Album of the Year. See your rating below each album on year-end summaries and compatible grids.
+Free Chrome extension for displaying your last known Album of the Year ratings on lists. No setup form, sync button, background requests, or server.
 
 ## Install
 
-1. Extract the ZIP to a folder you plan to keep.
-2. Open chrome://extensions, enable Developer mode and click Load unpacked.
-3. Select the folder containing manifest.json (extension in this repo).
-4. Reload an AOTY list. Personal builds include a snapshot. The generic build starts empty. Click any badge to add or change a local rating for free. This does not update your AOTY account.
-5. Optional sync replaces local edits. [AOTY terms](https://www.albumoftheyear.org/terms-of-use/) require written permission for automated access. Only with that permission, open Needle, enter your username and keep the popup open until sync finishes.
+Extract the ZIP, disable any older copy, then open chrome://extensions. Enable Developer mode and select Load unpacked. Choose the folder containing manifest.json (extension in this repo). Refresh AOTY while signed in. Open the extension popup for the detected account and badge count.
 
-## Privacy and limits
+## How ratings appear
 
-A personal ZIP contains its original ratings in defaults.js. Keep it private. Clear saved ratings hides the snapshot and clears edits. To remove the embedded data, uninstall and delete the files. The repository has no personal snapshot.
+Needle identifies the account from AOTY navigation. When you browse your own album ratings pages, it remembers the scores displayed there by album ID. It can also recognize a personal rating panel on supported album pages. Open lists update when a score is learned in another tab. A blank row means no known score. Removing a rating or changing it elsewhere can leave stale data.
 
-Only the optional sync requests public ratings pages, directly from www.albumoftheyear.org without credentials. Needle stores local changes in chrome.storage.local. No analytics or external server. Scores displayed in the page are visible to page scripts.
+The generic build starts empty. A personal build may contain an initial snapshot in defaults.js. Keep that ZIP private. Needle cannot recover unseen history from a list total. It never loads additional pages. AOTY markup changes can affect detection.
 
-“No saved rating” means absent from the snapshot. Listening history is separate. A blocked or unreadable page, empty profile or interrupted sync leaves the last completed sync in place. The extension relies on AOTY markup and supports up to 500 pages. No affiliation with AOTY.
+## Privacy
+
+Scores are stored per username in chrome.storage.local. Page scripts may read displayed badges. Uninstall to clear storage and delete any personal ZIP and extracted folder to remove embedded scores. This project is independent of AOTY. Review [AOTY terms](https://www.albumoftheyear.org/terms-of-use/) before use. Local processing alone does not establish permission.
 
 ## Smoke test
 
-Open /list/summary/2026/ and check for one badge per row. Enter a score of zero and verify it persists across reloads. Clear saved ratings and check that all badges offer to add a rating.
+While signed in, open a list and your own ratings in separate tabs. Verify a matching score appears on the list without refreshing. Check that zero is preserved, unrelated profiles do not overwrite scores, and signing out and reloading hides badges.
 
 ## Packaging
 
-Run `cd extension && zip -r ../needle.zip .` from the repository root. No build step or dependencies.
+Run `cd extension && zip -r ../needle.zip .` from the repository root. No dependencies.
