@@ -1,0 +1,12 @@
+.needle-score {
+  display:block;
+  width:fit-content;
+  margin:7px 0;
+  padding:3px 8px;
+  border-radius:5px;
+  color:#941442;
+  background:#ffe5ed;
+  font:700 13px/18px system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.needle-score.empty {color:#605d66;background:#efeff2;font-weight:500}
