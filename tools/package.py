@@ -27,12 +27,12 @@ def build(output, snapshot=None):
         manifest["action"]["default_title"] = manifest["name"]
 
     # Keep the library and reader together even if someone replaces a file.
-    manifest["content_scripts"][0]["js"] = ["list.js"]
+    manifest["content_scripts"][0]["js"] = ["album.js", "list.js"]
     script = "const needleDefault = " + json.dumps(snapshot) + ";\n" + (SOURCE / "list.js").read_text()
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, indent=2))
         archive.writestr("list.js", script)
-        for name in ("list.css", "popup.html", "popup.js"):
+        for name in ("list.css", "album.js", "popup.html", "popup.js", "import.html", "import.js", "ui.css"):
             archive.write(SOURCE / name, name)
 
 

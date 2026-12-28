@@ -8,13 +8,21 @@ Needle shows your last known Album of the Year rating beside each album title. I
 2. Extract the ZIP if needed. In `chrome://extensions`, disable older Needle copies. Enable Developer mode, choose **Load unpacked** and select the folder containing `manifest.json`.
 3. Reload the AOTY list. The popup shows the detected account, library size and visible score count.
 
+## Update an existing GitHub installation
+
+Use `git pull --ff-only` in the same checkout. Click the reload icon for Needle on `chrome://extensions`, then reload the AOTY tab. Keeping the same extension path and Chrome profile preserves local storage. Uninstalling Needle clears it.
+
+### Load a local backup
+
+Select **Needle → Import ratings → Choose file** and select a Needle JSON backup kept outside the repository. The file format appears below. This works even when your library is only partly filled. Needle checks all entries before saving and skips scores already in Chrome, including zero. Repeating an import is safe. Open lists for the matching account update automatically. The file is never uploaded.
+
 ## Where scores come from
 
 If the library is empty, open your own AOTY ratings pages while signed in. Needle remembers scores displayed on each page you visit, matches them by album ID and updates open lists. It can also recognize a personal rating panel on supported album pages. Personal builds can fall back to a unique artist and title pair when album links change.
 
 A dash means no saved score for that album. A zero is a real rating. Needle cannot reconstruct scores from a list total and does not automatically visit other pages. Changes made elsewhere, especially removed ratings, may leave stale scores. Changes to AOTY markup can affect detection.
 
-Version 0.6 isolates badges from older builds. An empty library now displays a link to the user's ratings on year-end lists. The popup counts visible scores in the list.
+When you visit an unfiltered ratings page, Needle remembers its page number and the number of pages advertised by AOTY. If some are missing, the popup links to the first unseen page. This tracks visits since version 0.7 and cannot guarantee the history is current. A local backup can fill gaps without opening individual pages.
 
 ## Privacy
 
@@ -42,4 +50,4 @@ python -m playwright install --no-shell chromium
 python -B -m unittest discover -s tests -v
 ```
 
-The tests install local builds into disposable browser profiles, serve synthetic pages offline and exercise real extension storage, multiple tabs, reloads, legacy badges and account switching.
+The tests install local builds into disposable browser profiles, serve synthetic pages offline and exercise real extension storage, multiple tabs, reloads, local imports, personal rating panels, legacy badges and account switching.

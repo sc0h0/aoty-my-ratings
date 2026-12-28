@@ -2,14 +2,14 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>Needle</title>
-<style>
-body{width:286px;margin:0;padding:22px;color:#24182a;font:14px/1.45 system-ui;background:#fffaf7}
-header{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800;letter-spacing:-1px}
-header:before{content:"";width:36px;height:36px;border-radius:50%;background:radial-gradient(#fff 5%,#ff5786 6% 30%,#28182c 31% 53%,#514052 54% 58%,#28182c 59%)}
-small{display:block;color:#746372;border-top:1px solid #e9dde4;padding-top:12px;margin-top:15px}
-</style>
+<link rel="stylesheet" href="ui.css">
+<body class="popup">
 <header>Needle</header>
 <p role="status">Checking this tab…</p>
-<small>Needle remembers scores shown on your own AOTY ratings pages as you browse. A dash means the score is unknown. No background requests.</small>
+<p id="details"></p>
+<a class="button" href="import.html" target="_blank" rel="noopener">Import ratings</a>
+<a id="next" target="_blank" rel="noopener" hidden></a>
+<small>A dash means no saved score. New ratings are remembered as you browse AOTY.</small>
 <script src="popup.js"></script>
+</body>
 </html>

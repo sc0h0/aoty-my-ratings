@@ -11,7 +11,7 @@
   const source = owner ? 'personal' : 'local'
   const badgeSelector = '.needle-rating[data-needle="' + source + '"]'
   const validScore = score => Number.isInteger(score) && score >= 0 && score <= 100
-  let loaded = false
+  let loaded = false, imported = false
 
   function currentAccount() {
     const names = new Set()
@@ -38,20 +38,28 @@
     if (match && Number(match[1]) <= 100) return Number(match[1])
   }
 
-  function albumScore() {
-    // Only consider a compact block headed by the current user's name.
-    for (const name of document.querySelectorAll('a[href*="/user/"], .userName, .username, .userRatingName, strong, b, div, span')) {
-      if (name.closest(nav) || name.textContent.trim().toLowerCase() !== account) continue
-      let block = name.parentElement
-      for (let depth = 0; block && depth < 5; depth++, block = block.parentElement) {
-        const text = block.innerText?.trim().toLowerCase() || ''
-        if (text.length > 350 || !text.startsWith(account)) break
-        const match = text.slice(account.length).match(/^\s*(\d{1,3})(?=\s|$|\/100)/)
-        if (match && Number(match[1]) <= 100 &&
-            (block.querySelector('.rating, .ratingBar, .ratingBlock, [data-my-rating]') ||
-             /\b(listened|save|add a review)\b/.test(text))) return Number(match[1])
-      }
+  // Only count ordinary profile pages. Filtered or sorted views can repeat albums.
+  let pageInfo = {}
+  const historyKey = name => 'needle-history:' + name + ':'
+  function recordPage(changes) {
+    if (!verified || location.search) return
+    const match = location.pathname.match(/^\/user\/[^/]+\/ratings\/(?:([0-9]+)\/?)?$/i)
+    if (!match || !document.querySelector('#albumOutput .albumBlock .ratingBlock .rating')) return
+    const number = Number(match[1] || 1)
+    const pager = document.querySelector('#albumOutput .pageSelectRow, .pageSelectRow')
+    if (!pager || Number(pager.querySelector('.current')?.textContent) !== number) return
+    const numbers = [...pager.querySelectorAll('a')].map(a => Number(a.textContent.trim())).filter(Number.isInteger)
+    const last = Math.max(number, ...numbers)
+    if (last > 1 && pageInfo[number] !== last) {
+      changes[historyKey(account) + number] = pageInfo[number] = last
     }
+  }
+
+  function progress() {
+    const total = Math.max(0, ...Object.values(pageInfo))
+    let next = 1
+    while (next <= total && pageInfo[next]) next++
+    return {total, seen: Object.keys(pageInfo).length, next: next <= total ? next : null}
   }
 
   const normalize = text => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
@@ -108,13 +116,14 @@
     const changes = {}
     const album = path.match(/^\/album\/(\d+)-[^/]+(?:\.php|\/?)$/)
     if (album && verified) {
-      const score = albumScore()
+      const score = readAlbumScore(account)
       const key = prefix(account) + album[1]
       if (score !== undefined && observed.get(document) !== key + ':' + score) {
         observed.set(document, key + ':' + score)
         changes[key] = scores[album[1]] = score
       }
     }
+    if (ownGrid) recordPage(changes)
     const rows = []
     for (const card of document.querySelectorAll(cards)) {
       const anchor = card.querySelector('.albumTitle') || card.querySelector('h2')
@@ -130,6 +139,7 @@
     }
     // Don't mistake a missing library for a list full of unrated albums.
     const empty = !Object.keys(scores).length
+    const partial = !imported && owner !== account && progress().next
     emptyState(empty && !ownGrid)
     for (const [anchor, id] of rows) {
       const value = scores[id]
@@ -144,7 +154,8 @@
         anchor.append(badge)
       }
       const label = value == null ? '—' : String(value)
-      const hint = account + (value == null ? ' · No saved rating' : ' · ' + value + ' out of 100')
+      const missing = partial ? ' · Partial history. Open Needle to load more ratings.' : ' · No saved rating'
+      const hint = account + (value == null ? missing : ' · ' + value + ' out of 100')
       badge.className = value == null ? 'needle-rating unknown' : 'needle-rating'
       if (badge.textContent !== label) badge.textContent = label
       badge.title = hint
@@ -158,12 +169,14 @@
   // A personal snapshot can render immediately, even before storage responds.
   // Only learn scores when the active profile has actually been identified.
   let generation = 0
-  async function refresh() {
+  async function refresh(force = false) {
     const detected = currentAccount()
     const user = detected || owner || ''
-    if (account === user && verified === Boolean(detected)) return render()
+    if (!force && account === user && verified === Boolean(detected)) return render()
     const token = ++generation
     account = user
+    imported = false
+    pageInfo = {}
     verified = Boolean(detected)
     loaded = false
     emptyState(false)
@@ -174,8 +187,10 @@
     try {
       const saved = await storage.get(null)
       if (token !== generation) return
+      imported = Boolean(saved['needle-import:' + user])
       const key = prefix(user)
       for (const [name, score] of Object.entries(saved)) {
+        if (name.startsWith(historyKey(user))) pageInfo[name.slice(historyKey(user).length)] = score
         if (name.startsWith(key) && validScore(score)) scores[name.slice(key.length)] = score
       }
     } catch {
@@ -190,6 +205,12 @@
     if (!account) return
     const key = prefix(account)
     for (const [name, change] of Object.entries(changes)) {
+      if (name === 'needle-import:' + account) imported = Boolean(change.newValue)
+      if (name.startsWith(historyKey(account))) {
+        const page = name.slice(historyKey(account).length)
+        if (change.newValue) pageInfo[page] = change.newValue
+        else delete pageInfo[page]
+      }
       if (!name.startsWith(key)) continue
       const id = name.slice(key.length)
       const fallback = owner === account ? needleDefault.scores[id] : undefined
@@ -205,11 +226,21 @@
     const badges = [...document.querySelectorAll(scope + badgeSelector)]
     reply({account, count: Object.keys(scores).length, storageError,
       shown: badges.filter(badge => !badge.classList.contains('unknown') && badge.getClientRects().length).length,
-      personal: owner === account, total: badges.length})
+      personal: owner === account, imported, history: progress(), total: badges.length})
   })
-  new MutationObserver(() => {
+  // A list restored from the back/forward cache can miss storage events.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refresh(true)
+  })
+  function schedule() {
     if (!timer) timer = setTimeout(() => { timer = null; refresh() }, 150)
-  }).observe(document.body, {childList:true, subtree:true, characterData:true,
-    attributes:true, attributeFilter:['data-my-rating','href']})
+  }
+  for (const type of ['change', 'focusout']) {
+    document.addEventListener(type, event => {
+      if (event.target.matches?.('.ratingTextBox, .yourRatingContainer input')) schedule()
+    }, true)
+  }
+  new MutationObserver(schedule).observe(document.body, {childList:true, subtree:true, characterData:true,
+    attributes:true, attributeFilter:['data-my-rating','href','aria-valuenow','value']})
   refresh()
 })()
