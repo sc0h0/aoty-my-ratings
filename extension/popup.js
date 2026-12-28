@@ -5,16 +5,16 @@ const clearButton = document.querySelector('#clear')
 const storage = chrome.storage.local
 
 async function showSaved() {
-  const {library} = await storage.get('library')
+  const {library = needleDefault} = await storage.get('library')
   input.value = library?.user || ''
   clearButton.hidden = !library
   statusBox.textContent = library
     ? Object.keys(library.scores).length + ' ratings · ' + new Date(library.time).toLocaleString()
-    : 'Enter your username to see scores on album lists.'
+    : 'No scores loaded. Click a badge on an AOTY list to add a local score.'
 }
 showSaved()
 clearButton.onclick = async () => {
-  await storage.remove('library')
+  await storage.set({library:null})
   await showSaved()
 }
 

@@ -7,18 +7,20 @@ An independent Chrome extension for Album of the Year. See your rating below eac
 1. Extract the ZIP to a folder you plan to keep.
 2. Open chrome://extensions, enable Developer mode and click Load unpacked.
 3. Select the folder containing manifest.json (extension in this repo).
-4. Open Needle from the Extensions menu. Enter your public AOTY username and choose Sync ratings. Keep the popup open until the count appears.
-5. Open or reload an AOTY list. Sync again after you change ratings.
+4. Reload an AOTY list. Personal builds include a snapshot. The generic build starts empty. Click any badge to add or change a local rating for free. This does not update your AOTY account.
+5. Optional sync replaces local edits. [AOTY terms](https://www.albumoftheyear.org/terms-of-use/) require written permission for automated access. Only with that permission, open Needle, enter your username and keep the popup open until sync finishes.
 
 ## Privacy and limits
 
-Needle requests public ratings pages directly from www.albumoftheyear.org without credentials. It stores the username, album IDs, scores and sync time in chrome.storage.local. Clear saved ratings removes them. No analytics or external server. Like other page annotations, visible scores can be read by scripts on the AOTY page.
+A personal ZIP contains its original ratings in defaults.js. Keep it private. Clear saved ratings hides the snapshot and clears edits. To remove the embedded data, uninstall and delete the files. The repository has no personal snapshot.
 
-Not rated means absent from the saved public ratings. Listening history is separate. A blocked or unreadable page, empty profile or interrupted sync leaves the last completed sync in place. The extension relies on AOTY markup and supports up to 500 pages. No affiliation with AOTY.
+Only the optional sync requests public ratings pages, directly from www.albumoftheyear.org without credentials. Needle stores local changes in chrome.storage.local. No analytics or external server. Scores displayed in the page are visible to page scripts.
+
+“No saved rating” means absent from the snapshot. Listening history is separate. A blocked or unreadable page, empty profile or interrupted sync leaves the last completed sync in place. The extension relies on AOTY markup and supports up to 500 pages. No affiliation with AOTY.
 
 ## Smoke test
 
-Use a public profile with multiple pages. Compare scores on /list/summary/2026/ to individual profile entries. Check that each row has one badge and a score of zero remains visible. Try an invalid username, confirm previous scores remain, then clear saved ratings and check all badges disappear.
+Open /list/summary/2026/ and check for one badge per row. Enter a score of zero and verify it persists across reloads. Clear saved ratings and check that all badges offer to add a rating.
 
 ## Packaging
 
