@@ -1,7 +1,7 @@
-"""Run the packaged MV3 extension in Chrome for Testing, offline."""
-import json
+"""Run the unpacked source and the release ZIP in Chrome, serving all fixtures offline."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest import TestCase
 from urllib.parse import urlsplit
 from zipfile import ZipFile
@@ -10,20 +10,18 @@ from playwright.sync_api import expect, sync_playwright
 
 from tools.package import build
 
+
 BASE = 'https://www.albumoftheyear.org'
 LIST = BASE + '/list/summary/2026/'
-PROFILE = BASE + '/user/listener/ratings/'
-NAV = '<div id="nav"><a href="/user/listener/">listener</a></div>'
-ROWS = ''.join(f"""
-    <div class="listSummaryRow">
-      <h2 class="albumTitle listSummary"><a href="/album/{n}-release.php">Release {n}</a></h2>
-      <h3 class="artistTitle">Artist</h3>
-    </div>""" for n in range(1, 4))
-GRID = """<div id="albumOutput"><div class="albumBlock">
-    <a href="/album/2-release.php"><div class="albumTitle">Release 2</div></a>
-    <div class="ratingBlock"><div class="rating">91</div></div>
-    </div></div>"""
+ALBUM = BASE + '/album/3-release.php'
+RATINGS = '/user/listener/ratings/'
+PAGES = [RATINGS, RATINGS + '2/']
+NAV = """<div id="nav"><div class="navBlock profile">
+    <div class="userName"><a href="/user/listener/">listener</a></div>
+</div></div>"""
+ANON = '<div id="nav"><div class="navBlock signIn"><a href="/account/">Sign In</a></div></div>'
 PANEL = """
+    <div class="albumHeadline"><h1 class="albumTitle">Release 3</h1></div>
     <div class="albumCriticScoreBox"><div class="rating">91</div></div>
     <div class="albumUserScoreBox"><div class="rating">83</div></div>
     <div class="yourRatingContainer">
@@ -33,140 +31,215 @@ PANEL = """
         <div class="ratingBlock yourOwn"><div class="rating">85</div></div>
       </div>
     </div>"""
-PAGER = """<div class="pageSelectRow"><div class="current">1</div>
-    <a href="/user/listener/ratings/2/">2</a><a href="/user/listener/ratings/8/">8</a></div>"""
-SNAPSHOT = dict(user="listener", scores={"1": 85, "2": 0})
-VISIBLE = '.albumTitle :is(.needle-rating, .needle-score):visible'
+VISIBLE = '.listSummaryRow .needle-rating-live:visible'
+
+
+def row(n):
+    return f"""<div class="listSummaryRow">
+        <div class="listSummaryCover"><a href="/album/{n}-release.php"><img></a></div>
+        <h2 class="albumTitle listSummary"><a href="/album/{n}-release.php">Release {n}</a></h2>
+        <h3 class="artistTitle">Artist</h3>
+    </div>"""
+
+
+ROWS = ''.join(row(n) for n in (1, 2, 3))
+
+
+def ratings(page):
+    # The first release only appears on page two. A partial history cannot
+    # distinguish that from release 3, which has no rating anywhere.
+    pairs = [(2, 0)] if page == 1 else [(1, 71), (4, 100)]
+    cards = ''.join(f"""<div class="albumBlock">
+        <a href="/album/{n}-release.php"><div class="albumTitle">Release {n}</div></a>
+        <div class="ratingBlock"><div class="rating">{score}</div></div>
+    </div>""" for n, score in pairs)
+    return f"""<!doctype html><title>listener's Album Ratings - Album of The Year</title>
+        <div id="albumOutput">{cards}</div>
+        <div class="pageSelectRow"><div class="pageSelectSmall current">{page}</div>
+          <a href="{PAGES[2 - page]}"><div class="pageSelectSmall">{3 - page}</div></a>
+        </div>"""
 
 
 class NeedleBrowser(TestCase):
-    def start(self, personal=True, extra_copy=False, source=False):
+    def start(self, source=False, anonymous=False, hold_second=False, bad_page=None, first_url=LIST):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        folders = []
-        for name, data in [('primary', SNAPSHOT if personal else None), ('second', None)]:
-            if name == 'second' and not extra_copy:
-                break
-            archive = root / (name + '.zip')
-            build(archive, data)
+        folder = Path('extension').resolve()
+        if not source:
+            archive = root / 'needle.zip'
+            build(archive)
+            folder = root / 'unpacked'
             with ZipFile(archive) as z:
-                z.extractall(root / name)
-            folders.append(str(root / name))
+                z.extractall(folder)
 
-        if source:
-            folders = [str(Path('extension').resolve())]
         pw = sync_playwright().start()
         self.addCleanup(pw.stop)
-        paths = ','.join(folders)
-        ctx = pw.chromium.launch_persistent_context(
+        self.ctx = pw.chromium.launch_persistent_context(
             root / 'profile', channel='chromium', headless=True,
-            args=['--disable-extensions-except=' + paths, '--load-extension=' + paths],
+            args=[f'--disable-extensions-except={folder}', f'--load-extension={folder}'],
         )
-        self.addCleanup(ctx.close)
+        self.addCleanup(self.ctx.close)
+        self.fetched = []
+        self.held = []
+        self.unexpected = []
+        self.addCleanup(self.assertEqual, self.unexpected, [])
 
         def serve(route):
-            url = urlsplit(route.request.url)
-            if url.hostname != 'www.albumoftheyear.org' or route.request.resource_type != 'document':
-                route.abort()
-                return
-            if url.path.startswith('/list/'):
-                content = ROWS
-            elif url.path.startswith('/album/'):
-                content = PANEL
+            req = route.request
+            url = urlsplit(req.url)
+            if req.resource_type == 'document' and req.url in (LIST, ALBUM):
+                content = PANEL if req.url == ALBUM else ROWS
+                route.fulfill(content_type='text/html', body=(ANON if anonymous else NAV) + content)
+            elif req.url in (BASE + path for path in PAGES) and req.method == 'GET':
+                self.fetched.append(url.path)
+                if hold_second and url.path == PAGES[1]:
+                    self.held.append(route)
+                    return
+                body = ratings(PAGES.index(url.path) + 1)
+                if url.path == PAGES[1] and bad_page is not None:
+                    body = bad_page
+                route.fulfill(content_type='text/html', body=body)
             else:
-                content = GRID + PAGER
-            route.fulfill(content_type='text/html', body=NAV + content)
+                self.unexpected.append(req.url)
+                route.abort()
 
-        ctx.route('https://**/*', serve)
-        page = ctx.pages[0]
-        page.goto(LIST)
-        return page
+        self.ctx.route('https://**/*', serve)
+        self.page = self.ctx.pages[0]
+        self.page.goto(first_url, wait_until='domcontentloaded')
+        self.labels = self.page.locator(VISIBLE)
 
-    def test_old_dash_cannot_overwrite_a_score(self):
-        page = self.start(extra_copy=True)
-        labels = page.locator(VISIBLE)
-        expect(labels).to_have_text(['85', '0', '—'])
-        # v0.5 tries to update or replace every .needle-score after DOM changes.
-        page.evaluate("""() => {
-          for (const title of document.querySelectorAll('.albumTitle')) {
-            const old = document.createElement('span')
-            old.className = 'needle-score unknown'
-            old.textContent = '—'
-            title.append(old)
-          }
-        }""")
-        expect(page.locator('.needle-score')).to_have_count(3)
-        expect(labels).to_have_text(['85', '0', '—'])
-        expect(page.locator('.needle-empty:visible')).to_have_count(0)
-        page.reload()
-        expect(labels).to_have_text(['85', '0', '—'])
+    def wait_for(self, condition, timeout=8):
+        deadline = monotonic() + timeout
+        while not condition():
+            if monotonic() > deadline:
+                self.fail(f'Timed out, requested {self.fetched!r}')
+            self.ctx.pages[0].wait_for_timeout(50)
 
-    def test_empty_build_and_cross_tab_storage(self):
-        page = self.start(personal=False)
-        expect(page.locator('.needle-empty')).to_be_visible()
-        expect(page.locator(VISIBLE)).to_have_count(0)
-        ratings = page.context.new_page()
-        ratings.goto(PROFILE)
-        expect(page.locator(VISIBLE)).to_have_text(['—', '91', '—'])
-        expect(page.locator('.needle-empty')).to_have_count(0)
-        page.reload()
-        expect(page.locator(VISIBLE)).to_have_text(['—', '91', '—'])
+    def test_anon_does_not_read_ratings(self):
+        self.start(anonymous=True)
+        self.page.wait_for_load_state('load')
+        self.page.wait_for_timeout(750)
+        self.assertEqual(self.fetched, [])
+        expect(self.labels).to_have_count(0)
 
-    def test_account_switch_and_changed_rating(self):
-        page = self.start()
-        expect(page.locator(VISIBLE)).to_have_text(['85', '0', '—'])
-        ratings = page.context.new_page()
-        ratings.goto(PROFILE)
-        expect(page.locator(VISIBLE)).to_have_text(['85', '91', '—'])
-        page.evaluate("""() => {
-          document.querySelector('#nav').innerHTML = '<a href="/user/another/">another</a>'
-        }""")
-        expect(page.locator(VISIBLE)).to_have_count(0)
-        expect(page.locator('.needle-empty')).to_contain_text('another')
+    def test_paginated_library_dynamic_row_and_zero(self):
+        self.start()
+        expect(self.labels).to_have_text(['71', '0', '—'], timeout=10000)
+        self.page.evaluate("html => document.body.insertAdjacentHTML('beforeend', html)", row(4))
+        expect(self.labels).to_have_text(['71', '0', '—', '100'])
+        self.assertEqual(self.fetched, PAGES)
 
-    def test_source_folder_import_preserves_existing_and_zero(self):
-        page = self.start(source=True)
-        ratings = page.context.new_page()
-        ratings.goto(PROFILE)
-        labels = page.locator(VISIBLE)
-        expect(labels).to_have_text(['—', '91', '—'])
-        expect(labels.first).to_have_attribute('title', 'listener · Partial history. Open Needle to load more ratings.')
-        # Locate the installed extension. Use the actual file picker and Chrome storage.
-        settings = page.context.new_page()
-        settings.goto('chrome://extensions')
-        extension = settings.locator('extensions-item').filter(has_text='Needle')
-        extension_id = extension.get_attribute('id')
-        settings.goto('chrome-extension://' + extension_id + '/popup.html')
-        with page.context.expect_page() as opened:
-            settings.get_by_role('link', name='Import ratings').click()
-        settings = opened.value
-        picker = settings.locator('input')
-        status = settings.get_by_role('status')
+    def test_partial_response_does_not_claim_missing_albums_are_unrated(self):
+        self.start(bad_page='<title>Just a moment...</title>')
+        expect(self.labels.first).to_have_text('?', timeout=10000)
+        expect(self.labels.last).to_have_text('?')
+        self.assertNotIn('—', self.labels.all_inner_texts())
+        self.assertEqual(self.fetched, PAGES)
 
-        def load(scores):
-            picker.set_input_files(dict(name='backup.json', mimeType='application/json',
-                                         buffer=json.dumps(dict(user='listener', scores=scores)).encode()))
+    def test_two_tabs_share_one_inflight_load(self):
+        self.start(source=True, hold_second=True)
+        self.wait_for(lambda: self.held)
+        expect(self.labels.first).to_have_text('…')
+        second = self.ctx.new_page()
+        second.goto(LIST, wait_until='domcontentloaded')
+        expect(second.locator(VISIBLE).first).to_have_text('…')
+        self.held[0].fulfill(content_type='text/html', body=ratings(2))
+        for tab in (self.page, second):
+            expect(tab.locator(VISIBLE)).to_have_text(['71', '0', '—'])
+        self.assertEqual(self.fetched, PAGES)
 
-        load({'1': 77, '3': 101})
-        expect(status).to_contain_text('whole-number')
-        expect(labels).to_have_text(['—', '91', '—'])
-        load({'1': 85, '2': 25, '3': 0})
-        expect(status).to_contain_text('2 added · 1 already saved')
-        expect(labels).to_have_text(['85', '91', '0'])
-        load({'1': 0, '2': 90, '3': 85})
-        expect(status).to_contain_text('0 added · 3 already saved')
-        page.reload()
-        expect(labels).to_have_text(['85', '91', '0'])
+    def test_personal_panel_updates_existing_list(self):
+        self.start(source=True)
+        expect(self.labels).to_have_text(['71', '0', '—'], timeout=10000)
+        other = self.ctx.new_page()
+        other.goto(ALBUM)
+        expect(self.labels.last).to_have_text('85')
+        other.locator('.yourRatingContainer .rating').evaluate("el => el.textContent = '0'")
+        expect(self.labels.last).to_have_text('0')
+        self.assertEqual(self.fetched, PAGES)
 
-    def test_personal_album_panel_ignores_other_scores(self):
-        page = self.start(source=True)
-        album = page.context.new_page()
-        album.goto(BASE + '/album/1-release.php')
-        expect(page.locator(VISIBLE)).to_have_text(['85', '—', '—'])
-        album.locator('.ratingBlock.yourOwn .rating').evaluate("node => node.textContent='0'")
-        expect(page.locator(VISIBLE)).to_have_text(['0', '—', '—'])
-        album.locator('.yourRatingContainer').evaluate("node => node.remove()")
-        album.locator('.albumUserScoreBox .rating').evaluate("node => node.textContent='62'")
-        page.reload()
-        expect(page.locator(VISIBLE)).to_have_text(['0', '—', '—'])
+    def test_album_opened_first_is_remembered_in_the_next_tab(self):
+        self.start(source=True, first_url=ALBUM)
+        # A panel can be visible even if its score was sent before the worker
+        # created a library. A fresh list tab must show that score too.
+        self.wait_for(lambda: len(self.fetched) == 2)
+        listing = self.ctx.new_page()
+        listing.goto(LIST)
+        expect(listing.locator(VISIBLE)).to_have_text(['71', '0', '85'])
+        self.assertEqual(self.fetched, PAGES)
+
+    def test_last_site_tab_clears_session_while_chrome_stays_open(self):
+        self.start()
+        expect(self.labels).to_have_text(['71', '0', '—'], timeout=10000)
+        blank = self.ctx.new_page()
+        worker = self.ctx.service_workers[0]
+
+        def has_library():
+            return worker.evaluate("async () => !!(await chrome.storage.session.get('library')).library")
+
+        self.wait_for(has_library)
+        self.assertEqual(worker.evaluate('() => chrome.storage.local.get(null)'), {})
+        self.page.close()
+        self.wait_for(lambda: not has_library())
+        self.assertEqual(worker.evaluate('() => chrome.storage.local.get(null)'), {})
+        blank.goto(LIST)
+        expect(blank.locator(VISIBLE)).to_have_text(['71', '0', '—'], timeout=10000)
+        self.assertEqual(self.fetched, PAGES * 2)
+
+    def test_switch_account_and_log_out_clear_old_badges_and_session(self):
+        self.start(source=True)
+        expect(self.labels).to_have_text(['71', '0', '—'])
+        worker = self.ctx.service_workers[0]
+        other = self.ctx.new_page()
+        other.goto(LIST)
+        expect(other.locator(VISIBLE)).to_have_text(['71', '0', '—'])
+        alternate = ratings(2).split('<div class="pageSelectRow">')[0].replace(
+            "listener's", "second's").replace('>71<', '>99<')
+        self.ctx.route(BASE + '/user/second/ratings/', lambda route:
+                       route.fulfill(body=alternate, content_type='text/html'))
+        change = "html => document.querySelector('#nav').outerHTML = html"
+        self.page.evaluate(change, NAV.replace('listener', 'second'))
+        expect(self.labels).to_have_text(['99', '—', '—'])
+        expect(other.locator(VISIBLE)).to_have_count(0)
+        self.assertEqual(worker.evaluate(
+            "async () => (await chrome.storage.session.get('library')).library.scores"),
+            {'1': 99, '4': 100})
+        self.page.evaluate(change, ANON)
+        expect(self.labels).to_have_count(0)
+        self.wait_for(lambda: not worker.evaluate('() => chrome.storage.session.get(null)'))
+        self.page.evaluate(change, NAV)
+        expect(self.labels).to_have_text(['71', '0', '—'])
+        self.assertEqual(self.fetched, PAGES * 2)
+
+    def test_multiple_layouts_avoid_covers_songs_and_review_text(self):
+        self.start(source=True)
+        expect(self.labels).to_have_text(['71', '0', '—'])
+        html = """
+            <div class="albumBlock"><a href="/album/1-release.php"><img></a>
+              <a href="/album/1-release.php"><span class="albumTitle">First</span></a></div>
+            <div class="searchResult"><a href="/album/2-release.php">Second</a></div>
+            <div class="discographyRow"><a href="/album/4-release.php">Fourth</a></div>
+            <div class="albumListRow"><div class="albumListTitle">
+              <a href="/album/3-release.php">Third</a></div></div>
+            <div class="reviewText"><a href="/album/2-release.php">In prose</a></div>
+            <div class="albumBlock"><a href="/song/1-song.php">
+              <span class="albumTitle">Song</span></a></div>
+        """
+        self.page.evaluate("s => document.body.insertAdjacentHTML('beforeend', s)", html)
+        expect(self.page.locator('.needle-rating-live:visible')).to_have_text(
+            ['71', '0', '—', '71', '0', '100', '—'])
+        self.assertEqual(self.fetched, PAGES)
+
+    def test_tab_closed_mid_read_another_tab_finishes(self):
+        self.start(source=True, hold_second=True)
+        self.wait_for(lambda: self.held)
+        second = self.ctx.new_page()
+        second.goto(LIST)
+        expect(second.locator(VISIBLE).first).to_have_text('…')
+        self.page.close()
+        self.wait_for(lambda: len(self.held) == 2)
+        self.held[0].abort()
+        self.held[-1].fulfill(content_type='text/html', body=ratings(2))
+        expect(second.locator(VISIBLE)).to_have_text(['71', '0', '—'])
+        self.assertEqual(self.fetched, [PAGES[0], PAGES[1], PAGES[1]])

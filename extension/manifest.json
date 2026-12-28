@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Needle • My ratings for AOTY",
-  "description": "See your public album ratings on Album of the Year lists and grids.",
-  "version": "0.7.0",
+  "description": "Show your AOTY ratings beside album titles for the current browsing session.",
+  "version": "0.8.0",
+  "minimum_chrome_version": "116",
+  "incognito": "split",
   "permissions": ["storage"],
-  "options_page":"import.html",
+  "host_permissions": ["https://www.albumoftheyear.org/*", "https://albumoftheyear.org/*"],
+  "background": {"service_worker": "session.js"},
   "action": {"default_popup":"popup.html","default_title":"Needle • My ratings"},
   "content_scripts": [{
     "matches":["https://www.albumoftheyear.org/*","https://albumoftheyear.org/*"],
-    "js":["defaults.js","album.js","list.js"],"css":["list.css"]
+    "js":["album.js","ratings.js","targets.js","list.js"],"css":["list.css"]
   }]
 }

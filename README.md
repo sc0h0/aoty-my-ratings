@@ -1,53 +1,48 @@
 # Needle
 
-Needle shows your last known Album of the Year rating beside each album title. It's free, runs in Chrome and makes no background requests.
+Needle is a free Chrome extension that shows your personal Album of the Year scores next to album titles. It recognizes your signed-in account on AOTY. You can start on a year-end list without opening your ratings page, entering your username or importing a file.
 
-## Install
+**Before enabling Needle**, obtain written permission from AOTY for automated access. Read [AOTY's Terms of Use](https://www.albumoftheyear.org/terms-of-use/), especially sections 4 and 9. Needle automatically requests and parses public ratings pages. Keeping the scores in memory does not change how those pages are accessed.
 
-1. Choose the right copy. The repository's `extension` folder starts empty. A personal ZIP includes saved ratings and shows the username and rating count in its extension name. Keep that ZIP private.
-2. Extract the ZIP if needed. In `chrome://extensions`, disable older Needle copies. Enable Developer mode, choose **Load unpacked** and select the folder containing `manifest.json`.
-3. Reload the AOTY list. The popup shows the detected account, library size and visible score count.
+## Update from GitHub
 
-## Update an existing GitHub installation
+1. In the existing checkout, run `git pull --ff-only`. If you downloaded the repository, replace the old extension files in the same folder with the latest ones.
+2. Open `chrome://extensions`, disable any duplicate copies of Needle and click **Reload** on Needle. Accept Chrome's request for site access if prompted.
+3. Refresh your AOTY tabs while signed in. Ratings appear as the pages load.
 
-Use `git pull --ff-only` in the same checkout. Click the reload icon for Needle on `chrome://extensions`, then reload the AOTY tab. Keeping the same extension path and Chrome profile preserves local storage. Uninstalling Needle clears it.
+On a first install, use Chrome 116 or newer. Enable **Developer mode** at `chrome://extensions`, choose **Load unpacked** and select the repository's `extension` directory or the extracted ZIP folder containing `manifest.json`.
 
-### Load a local backup
+The upgrade deletes the previous library in this installation's Chrome local storage. Uninstall any older separate copies and delete any personal ZIPs, exports and extracted copies you no longer want. The extension cannot remove those files for you.
 
-Select **Needle → Import ratings → Choose file** and select a Needle JSON backup kept outside the repository. The file format appears below. This works even when your library is only partly filled. Needle checks all entries before saving and skips scores already in Chrome, including zero. Repeating an import is safe. Open lists for the matching account update automatically. The file is never uploaded.
+## While browsing
 
-## Where scores come from
+Needle matches album IDs on lists, album grids, search results, discographies, album pages and other recognizable album links. A number is your rating out of 100, including zero. AOTY's listened count and the number of albums you rated can differ.
 
-If the library is empty, open your own AOTY ratings pages while signed in. Needle remembers scores displayed on each page you visit, matches them by album ID and updates open lists. It can also recognize a personal rating panel on supported album pages. Personal builds can fall back to a unique artist and title pair when album links change.
+| Badge | Meaning |
+| --- | --- |
+| … | Looking up this album |
+| — | No score found after checking the public ratings pages |
+| ? | The lookup stopped before Needle could check this album. Open Needle for details. |
 
-A dash means no saved score for that album. A zero is a real rating. Needle cannot reconstruct scores from a list total and does not automatically visit other pages. Changes made elsewhere, especially removed ratings, may leave stale scores. Changes to AOTY markup can affect detection.
+The first AOTY tab starts one read of your public album ratings, one page at a time. Other tabs share the results. A change visible in your personal album rating panel can update open lists immediately. Use **Refresh ratings** in the popup to recheck changes made elsewhere or removed scores.
 
-When you visit an unfiltered ratings page, Needle remembers its page number and the number of pages advertised by AOTY. If some are missing, the popup links to the first unseen page. This tracks visits since version 0.7 and cannot guarantee the history is current. A local backup can fill gaps without opening individual pages.
+If the account header is missing, Needle stays idle. If AOTY returns an error, challenge, unexpected page, or more than 500 pages, Needle stops. Private or hidden scores may be unavailable. Changes to AOTY's markup may affect recognition.
 
 ## Privacy
 
-Use a personal build only in a private browser profile. If no account is detected, it displays the bundled snapshot even when signed out. Learning requires a detected account. Other AOTY page scripts can read badges. Scores are cached by username in `chrome.storage.local`. Uninstalling clears that extension's storage. To remove embedded scores, also delete the ZIP and extracted copy.
-
-Needle is independent of AOTY. Review [AOTY terms](https://www.albumoftheyear.org/terms-of-use/) before use. Local processing alone does not establish permission.
+- Needle uses Chrome's in-memory `storage.session` to share scores across tabs. It clears the session when you close or navigate away from the last AOTY tab, or when it detects sign-out or an account change. Reopening AOTY starts a fresh lookup.
+- Ratings requests go to the current AOTY origin with cookies omitted and HTTP caching disabled. Needle has no external server, analytics, import files or bundled ratings. It makes no changes to your AOTY account.
+- Only AOTY pages receive the content script. Page scripts can read the badges that appear on the page. Chrome's own history and AOTY's own storage are separate.
 
 ## Build and test
 
-Build a generic ZIP with `python tools/package.py ../Needle.zip`. Add `--snapshot /path/to/ratings.json` for a personal build. The packager uses Python's standard library. Keep personal files outside the repository.
-
-Example input with fictional data
-
-```json
-{"user":"listener","scores":{"1":85,"2":0},"albums":{"1":["Artist","Album"]}}
-```
-
-The optional albums mapping supports title matching. Ratings are integers from 0 to 100 keyed by album ID.
-
-Run the browser tests from the repository root in a Python environment with Playwright and Chrome for Testing.
+Run these commands from the repository root. The ZIP contains only the extension files and uses Python's standard library to build.
 
 ```sh
+python tools/package.py ../Needle-0.8.zip
 python -m pip install playwright
 python -m playwright install --no-shell chromium
 python -B -m unittest discover -s tests -v
 ```
 
-The tests install local builds into disposable browser profiles, serve synthetic pages offline and exercise real extension storage, multiple tabs, reloads, local imports, personal rating panels, legacy badges and account switching.
+The tests load the unpacked source and the extracted ZIP in disposable Chromium profiles. They serve synthetic pages offline to test pagination, interrupted requests, account changes, multiple layouts, live updates and session cleanup.

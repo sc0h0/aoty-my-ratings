@@ -1,27 +1,31 @@
-async function statusText() {
-  const [tab] = await chrome.tabs.query({active:true, currentWindow:true})
-  const status = await chrome.tabs.sendMessage(tab.id, 'status')
-  const {account, count, shown, storageError, total, personal, imported, history} = status
-  if (!account) return 'Sign in to AOTY and reload your list to see your ratings.'
-  const info = [account, count + ' saved ratings']
-  if (total) info.push(shown + ' of ' + total + ' shown')
-  if (storageError) info.push('Storage unavailable')
-  const details = document.querySelector('#details')
-  if (personal || imported) {
-    details.textContent = personal ? 'Personal copy' : 'Local backup loaded'
-  } else if (history.next || !count) {
-    details.textContent = history.next
-      ? 'Partial history · ' + history.seen + ' of ' + history.total + ' ratings pages seen. Import a backup or visit more pages.'
-      : 'Import a backup or open your ratings on AOTY.'
-    const next = document.querySelector('#next')
-    const page = history.next || 1
-    next.textContent = page === 1 ? 'Open my ratings' : 'Open ratings page ' + page
-    next.href = 'https://www.albumoftheyear.org/user/' + encodeURIComponent(account) + '/ratings/' + (page === 1 ? '' : page + '/')
-    next.hidden = false
-  } else {
-    details.textContent = history.total ? 'All known ratings pages visited.' : 'History may be incomplete. Import a backup to fill gaps.'
+const statusLine = document.querySelector('[role=status]')
+const details = document.querySelector('#details')
+const button = document.querySelector('button')
+async function update(type = 'status') {
+  button.disabled = true
+  try {
+    const [tab] = await chrome.tabs.query({active:true, currentWindow:true})
+    const {user, phase, count, page, last, shown, total, error} = await chrome.tabs.sendMessage(tab.id, {type})
+    if (!user || !phase) {
+      statusLine.textContent = 'Sign in on AOTY and reload this tab.'
+      details.textContent = ''
+      button.hidden = true
+      return
+    }
+    statusLine.textContent = user + ' · ' + count + ' ratings'
+    button.hidden = false
+    if (phase === 'loading') {
+      details.textContent = 'Reading ratings page ' + Math.min(page + 1, last) + ' of ' + last + '…'
+      setTimeout(() => update(), 650)
+      return
+    }
+    details.textContent = error || (total ? shown + ' of ' + total + ' scores shown here.' : 'No album titles detected on this page.')
+    button.disabled = false
+  } catch {
+    button.hidden = true
+    details.textContent = ''
+    statusLine.textContent = 'Open AOTY and reload the page to connect Needle.'
   }
-  return info.join(' · ')
 }
-statusText().catch(() => 'Open an AOTY tab and refresh it to activate Needle.')
-  .then(text => { document.querySelector('[role=status]').textContent = text })
+button.onclick = () => update('refresh')
+update()
