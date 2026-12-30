@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Needle • My ratings for AOTY",
+  "name": "AOTY – Put My Rating Where I Can See It Without Having to Click Into the Album Feature",
+  "short_name": "AOTY Ratings",
   "description": "Show your AOTY ratings below album titles for the current browsing session.",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "minimum_chrome_version": "116",
   "incognito": "split",
   "permissions": ["storage"],
   "host_permissions": ["https://www.albumoftheyear.org/*", "https://albumoftheyear.org/*"],
   "background": {"service_worker": "session.js"},
-  "action": {"default_popup":"popup.html","default_title":"Needle • My ratings"},
+  "action": {"default_popup":"popup.html","default_title":"AOTY – Put My Rating Where I Can See It Without Having to Click Into the Album Feature"},
   "content_scripts": [{
     "matches":["https://www.albumoftheyear.org/*","https://albumoftheyear.org/*"],
     "js":["album.js","ratings.js","targets.js","list.js"],"css":["list.css"]

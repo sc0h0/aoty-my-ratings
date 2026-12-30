@@ -142,7 +142,7 @@
     } catch {
       if (name === user && state) {
         state.phase = 'error'
-        state.error = 'Reload this tab to reconnect Needle.'
+        state.error = 'Reload this tab to reconnect the extension.'
         render()
       }
     }

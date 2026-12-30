@@ -25,7 +25,7 @@ async function update(type = 'status') {
   } catch {
     button.hidden = true
     details.textContent = ''
-    statusLine.textContent = 'Open AOTY and reload the page to connect Needle.'
+    statusLine.textContent = 'Open AOTY and reload the page to connect the extension.'
   }
 }
 button.onclick = () => update('refresh')

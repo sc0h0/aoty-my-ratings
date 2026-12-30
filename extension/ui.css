@@ -4,8 +4,8 @@
 }
 body{margin:0;color:var(--ink);font:15px/1.5 system-ui,sans-serif;background:var(--paper)}
 body{width:295px;padding:22px}
-header{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:800;letter-spacing:-1px}
-header:before{content:"";width:34px;height:34px;border-radius:50%;background:radial-gradient(#fff 5%,#ff5786 6% 30%,#28182c 31% 53%,#514052 54% 58%,#28182c 59%);border:1px solid var(--line)}
+header{display:flex;align-items:center;gap:10px;font-size:17px;line-height:1.2;letter-spacing:-.4px}
+header:before{content:"";flex:0 0 34px;height:34px;border-radius:50%;background:radial-gradient(#fff 5%,#ff5786 6% 30%,#28182c 31% 53%,#514052 54% 58%,#28182c 59%);border:1px solid var(--line)}
 p{margin:12px 0}
 #details{color:var(--muted)}
 #details{font-size:14px}
