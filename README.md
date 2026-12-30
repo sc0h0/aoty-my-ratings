@@ -1,6 +1,6 @@
 # Needle
 
-Needle is a free Chrome extension that shows your personal Album of the Year scores next to album titles. It recognizes your signed-in account on AOTY. You can start on a year-end list without opening your ratings page, entering your username or importing a file.
+Needle is a free Chrome extension that shows your personal Album of the Year scores on a separate line below album titles. It recognizes your signed-in account on AOTY. You can start on a year-end list without opening your ratings page, entering your username or importing a file.
 
 **Before enabling Needle**, obtain written permission from AOTY for automated access. Read [AOTY's Terms of Use](https://www.albumoftheyear.org/terms-of-use/), especially sections 4 and 9. Needle automatically requests and parses ratings pages. Keeping the scores in memory does not change how those pages are accessed.
 
@@ -39,7 +39,7 @@ If one rating card is unreadable, Needle continues to show the other scores. If 
 Run these commands from the repository root. The ZIP contains only the extension files and uses Python's standard library to build.
 
 ```sh
-python tools/package.py ../Needle-0.8.1.zip
+python tools/package.py ../Needle-0.8.2.zip
 python -m pip install playwright
 python -m playwright install --no-shell chromium
 python -B -m unittest discover -s tests -v

@@ -1,5 +1,6 @@
 (() => {
   const selector = '.needle-rating-live'
+  const rowSelector = '.needle-rating-row'
   let user, state, request, timer, observed
   const validName = /^[a-z0-9_.-]{1,80}$/i
 
@@ -64,7 +65,7 @@
     pending?.abort()
     state = null
     observed = undefined
-    document.querySelectorAll(selector).forEach(el => el.remove())
+    document.querySelectorAll(rowSelector).forEach(el => el.remove())
   }
 
   function display(next) {
@@ -87,7 +88,7 @@
       chrome.runtime.sendMessage({type:'observe', user, id:albumId, score:personal}).catch(() => {})
     }
 
-    const stale = new Set(document.querySelectorAll(selector))
+    const stale = new Set(document.querySelectorAll(rowSelector))
     for (const {anchor, id, card} of needleTargets()) {
       if (ownGrid && card.closest('#albumOutput')) continue
       const value = (id === albumId ? personal : undefined) ?? state.live[id] ?? state.scores[id]
@@ -97,12 +98,22 @@
       const label = known ? String(value) : pending ? '…' : failed ? '?' : '—'
       const description = known ? value + ' out of 100' : pending ? 'Checking your ratings…'
         : failed ? state.error : 'No rating found'
-      let badge = anchor.querySelector(selector)
+      // AOTY truncates the title (sometimes its enclosing link) to one line.
+      // Keep the score in normal flow outside that clipping box.
+      const link = anchor.closest('a')
+      const after = link && link.textContent.trim() === anchor.textContent.trim() ? link : anchor
+      let row = after.nextElementSibling
+      if (!row?.matches(rowSelector)) {
+        row = document.createElement('span')
+        row.className = 'needle-rating-row'
+        after.after(row)
+      }
+      stale.delete(row)
+      let badge = row.firstElementChild
       if (!badge) {
         badge = document.createElement('span')
-        anchor.append(badge)
+        row.append(badge)
       }
-      stale.delete(badge)
       badge.className = 'needle-rating-live' + (known ? '' : ' unknown')
       if (badge.textContent !== label) badge.textContent = label
       badge.title = user + ' · ' + description

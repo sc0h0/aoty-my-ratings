@@ -289,6 +289,36 @@ class NeedleBrowser(TestCase):
                        f'<img><div class="albumTitle">Album {n}</div></a></div>'
                        for n in (1, 2, 3, 4))
         self.page.evaluate("html => document.body.innerHTML = html", NAV + grid)
-        expect(self.page.locator('.albumTitle .needle-rating-live:visible')).to_have_text(
+        expect(self.page.locator('.albumBlock .needle-rating-live:visible')).to_have_text(
             ['71', '0', '—', '100'])
         self.assertEqual(self.fetched, PAGES)
+
+    def test_must_hear_clipped_titles_keep_rating_visible_above_year(self):
+        self.start()
+        grid = """
+        <style>
+        .albumBlock {display:inline-block;width:155px;overflow:hidden}
+        .albumTitle, .albumBlock > a {display:block;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis;height:20px}
+        </style>
+        <div class="albumBlock">
+          <a href="/album/4-release.php"><div class="albumTitle">A very long album name with an anniversary edition</div></a>
+          <div class="year">2026</div>
+        </div>
+        <div class="albumBlock">
+          <div class="albumTitle"><a href="/album/2-release.php">Another very long album name with a deluxe edition</a></div>
+          <div class="year">2026</div>
+        </div>"""
+        self.page.evaluate("html => document.body.innerHTML = html", NAV + grid)
+        expect(self.page.locator('.needle-rating-live')).to_have_text(['100', '0'])
+        for card in self.page.locator('.albumBlock').all():
+            self.assertTrue(card.evaluate("""card => {
+                const title = card.querySelector('.albumTitle')
+                const badge = card.querySelector('.needle-rating-live')
+                const b = badge.getBoundingClientRect()
+                return title.scrollWidth > title.clientWidth &&
+                    b.top >= title.getBoundingClientRect().bottom &&
+                    b.bottom <= card.querySelector('.year').getBoundingClientRect().top &&
+                    [[b.left+3,b.top+3],[b.right-3,b.bottom-3]].every(
+                        ([x,y]) => document.elementFromPoint(x,y) === badge)
+            }"""))
